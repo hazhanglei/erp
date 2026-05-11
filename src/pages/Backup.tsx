@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { mockBackupRecords } from '../data/mockData';
 import { formatDate, formatFileSize } from '../utils/helpers';
-import { BackupRecord } from '../types';
+import type { BackupRecord } from '../types';
 import {
   Download,
   Upload,

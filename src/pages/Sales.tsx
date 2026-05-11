@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { mockSalesOrders, mockInventory } from '../data/mockData';
 import { formatDate, formatCurrency, generateId, generateOrderNo } from '../utils/helpers';
-import { SalesOrder, SalesOrderItem } from '../types';
+import type { SalesOrder, SalesOrderItem } from '../types';
 import {
   Plus,
   Search,
@@ -54,6 +54,10 @@ const Sales: React.FC = () => {
     return texts[status] || status;
   };
 
+  const calculateTotal = (items: SalesOrderItem[]) => {
+    return items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+  };
+
   const openAddModal = () => {
     setIsEditMode(false);
     setFormData({
@@ -61,7 +65,6 @@ const Sales: React.FC = () => {
       customerName: '',
       customerPhone: '',
       items: [],
-      totalAmount: 0,
     });
     setIsModalOpen(true);
   };
@@ -83,7 +86,7 @@ const Sales: React.FC = () => {
     setFormData({ items: [] });
   };
 
-  const handleAddOrderItem = () => {
+  const addOrderItem = () => {
     const newItem: SalesOrderItem = {
       id: generateId(),
       productId: '',
@@ -92,48 +95,47 @@ const Sales: React.FC = () => {
       unitPrice: 0,
       amount: 0,
     };
-    setFormData({
-      ...formData,
-      items: [...(formData.items || []), newItem],
-    });
+    setFormData({ ...formData, items: [...(formData.items || []), newItem] });
   };
 
-  const handleUpdateOrderItem = (index: number, field: keyof SalesOrderItem, value: string | number) => {
+  const updateOrderItem = (index: number, field: keyof SalesOrderItem, value: string | number) => {
     const items = [...(formData.items || [])];
     items[index] = { ...items[index], [field]: value };
-    
-    if (field === 'quantity' || field === 'unitPrice') {
-      items[index].amount = items[index].quantity * items[index].unitPrice;
+    if (field === 'productId') {
+      const inventoryItem = mockInventory.find((item) => item.id === value);
+      if (inventoryItem) {
+        items[index].productName = inventoryItem.name;
+        items[index].unitPrice = inventoryItem.price;
+        items[index].amount = inventoryItem.price * items[index].quantity;
+      }
     }
-    
-    const totalAmount = items.reduce((sum, item) => sum + item.amount, 0);
-    
-    setFormData({
-      ...formData,
-      items,
-      totalAmount,
-    });
+    if (field === 'quantity') {
+      items[index].amount = items[index].unitPrice * Number(value);
+    }
+    setFormData({ ...formData, items });
   };
 
-  const handleRemoveOrderItem = (index: number) => {
-    const items = formData.items?.filter((_, i) => i !== index) || [];
-    const totalAmount = items.reduce((sum, item) => sum + item.amount, 0);
-    setFormData({
-      ...formData,
-      items,
-      totalAmount,
-    });
+  const removeOrderItem = (index: number) => {
+    const items = (formData.items || []).filter((_, i) => i !== index);
+    setFormData({ ...formData, items });
   };
 
   const handleSave = () => {
-    if (!formData.orderNo || !formData.customerName || !formData.items || formData.items.length === 0) return;
+    if (!formData.orderNo || !formData.customerName) return;
+    if (!formData.items || formData.items.length === 0) return;
 
     if (isEditMode) {
-      setOrders(orders.map((order) => (order.id === formData.id ? { ...order, ...formData, updatedAt: new Date().toISOString() } as SalesOrder : order)));
+      const orderId = formData.id;
+      const { id, ...rest } = formData;
+      setOrders(orders.map((order) => (order.id === orderId ? { ...order, ...rest, id: orderId, updatedAt: new Date().toISOString() } as SalesOrder : order)));
     } else {
       const newOrder: SalesOrder = {
         id: generateId(),
-        ...(formData as SalesOrder),
+        orderNo: formData.orderNo || '',
+        customerName: formData.customerName || '',
+        customerPhone: formData.customerPhone || '',
+        items: formData.items || [],
+        totalAmount: calculateTotal(formData.items || []),
         status: 'pending',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -143,23 +145,14 @@ const Sales: React.FC = () => {
     closeModal();
   };
 
-  const handleUpdateStatus = (orderId: string, newStatus: string) => {
-    setOrders(orders.map((order) => (order.id === orderId ? { ...order, status: newStatus as SalesOrder['status'], updatedAt: new Date().toISOString() } : order)));
-  };
-
   const handleDelete = (id: string) => {
     if (confirm('确定要删除这个销售订单吗？')) {
       setOrders(orders.filter((order) => order.id !== id));
     }
   };
 
-  const handleProductSelect = (index: number, productId: string) => {
-    const product = mockInventory.find((item) => item.id === productId);
-    if (product) {
-      handleUpdateOrderItem(index, 'productId', product.id);
-      handleUpdateOrderItem(index, 'productName', product.name);
-      handleUpdateOrderItem(index, 'unitPrice', product.price);
-    }
+  const handleStatusChange = (id: string, status: string) => {
+    setOrders(orders.map((order) => (order.id === id ? { ...order, status, updatedAt: new Date().toISOString() } as SalesOrder : order)));
   };
 
   return (
@@ -212,7 +205,6 @@ const Sales: React.FC = () => {
               <th>订单号</th>
               <th>客户名称</th>
               <th>订单金额</th>
-              <th>商品数量</th>
               <th>状态</th>
               <th>创建时间</th>
               <th>操作</th>
@@ -226,7 +218,6 @@ const Sales: React.FC = () => {
                   <td className="font-medium text-primary-600">{order.orderNo}</td>
                   <td>{order.customerName}</td>
                   <td>{formatCurrency(order.totalAmount)}</td>
-                  <td>{order.items.reduce((sum, item) => sum + item.quantity, 0)} 件</td>
                   <td>
                     <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${badge.bg} ${badge.text}`}>
                       {badge.icon}
@@ -291,11 +282,11 @@ const Sales: React.FC = () => {
               <div className="space-y-6">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <p className="text-gray-500 text-sm">订单号</p>
-                    <p className="font-medium text-lg">{selectedOrder.orderNo}</p>
+                    <span className="text-gray-500">订单号</span>
+                    <p className="font-medium">{selectedOrder.orderNo}</p>
                   </div>
                   <div>
-                    <p className="text-gray-500 text-sm">状态</p>
+                    <span className="text-gray-500">状态</span>
                     <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${getStatusBadge(selectedOrder.status).bg} ${getStatusBadge(selectedOrder.status).text}`}>
                       {getStatusBadge(selectedOrder.status).icon}
                       {getStatusText(selectedOrder.status)}
@@ -304,74 +295,80 @@ const Sales: React.FC = () => {
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <p className="text-gray-500 text-sm">客户名称</p>
+                    <span className="text-gray-500">客户名称</span>
                     <p>{selectedOrder.customerName}</p>
                   </div>
                   <div>
-                    <p className="text-gray-500 text-sm">联系电话</p>
+                    <span className="text-gray-500">联系电话</span>
                     <p>{selectedOrder.customerPhone}</p>
                   </div>
                 </div>
                 <div>
-                  <p className="text-gray-500 text-sm mb-3">订单商品</p>
-                  <table className="w-full">
-                    <thead>
-                      <tr className="border-b">
-                        <th className="text-left py-2 text-sm">商品名称</th>
-                        <th className="text-right py-2 text-sm">单价</th>
-                        <th className="text-right py-2 text-sm">数量</th>
-                        <th className="text-right py-2 text-sm">金额</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selectedOrder.items.map((item) => (
-                        <tr key={item.id} className="border-b">
-                          <td className="py-2">{item.productName}</td>
-                          <td className="text-right py-2">{formatCurrency(item.unitPrice)}</td>
-                          <td className="text-right py-2">{item.quantity}</td>
-                          <td className="text-right py-2">{formatCurrency(item.amount)}</td>
-                        </tr>
-                      ))}
-                      <tr>
-                        <td colSpan={3} className="text-right font-medium py-2">合计</td>
-                        <td className="text-right font-bold py-2">{formatCurrency(selectedOrder.totalAmount)}</td>
-                      </tr>
-                    </tbody>
-                  </table>
+                  <span className="text-gray-500">订单金额</span>
+                  <p className="text-xl font-bold text-primary-600">{formatCurrency(selectedOrder.totalAmount)}</p>
                 </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-500">创建时间: {formatDate(selectedOrder.createdAt)}</span>
-                  <span className="text-gray-500">更新时间: {formatDate(selectedOrder.updatedAt)}</span>
+                <div>
+                  <span className="text-gray-500">订单明细</span>
+                  <div className="mt-2 bg-gray-50 rounded-lg p-4">
+                    <table className="w-full">
+                      <thead>
+                        <tr className="text-left text-gray-500 text-sm">
+                          <th>物品名称</th>
+                          <th>数量</th>
+                          <th>单价</th>
+                          <th>小计</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedOrder.items.map((item) => (
+                          <tr key={item.id} className="border-t">
+                            <td>{item.productName}</td>
+                            <td>{item.quantity}</td>
+                            <td>{formatCurrency(item.unitPrice)}</td>
+                            <td>{formatCurrency(item.amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
                 <div className="flex gap-2">
                   {selectedOrder.status === 'pending' && (
                     <button
-                      onClick={() => { handleUpdateStatus(selectedOrder.id, 'confirmed'); closeModal(); }}
-                      className="flex-1 btn-success"
+                      onClick={() => handleStatusChange(selectedOrder.id, 'confirmed')}
+                      className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
                     >
                       确认订单
                     </button>
                   )}
                   {selectedOrder.status === 'confirmed' && (
                     <button
-                      onClick={() => { handleUpdateStatus(selectedOrder.id, 'shipped'); closeModal(); }}
-                      className="flex-1 btn-primary"
+                      onClick={() => handleStatusChange(selectedOrder.id, 'shipped')}
+                      className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition"
                     >
-                      标记发货
+                      发货
                     </button>
                   )}
                   {selectedOrder.status === 'shipped' && (
                     <button
-                      onClick={() => { handleUpdateStatus(selectedOrder.id, 'completed'); closeModal(); }}
-                      className="flex-1 btn-success"
+                      onClick={() => handleStatusChange(selectedOrder.id, 'completed')}
+                      className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition"
                     >
                       完成订单
+                    </button>
+                  )}
+                  {selectedOrder.status !== 'completed' && selectedOrder.status !== 'cancelled' && (
+                    <button
+                      onClick={() => handleStatusChange(selectedOrder.id, 'cancelled')}
+                      className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition"
+                    >
+                      取消订单
                     </button>
                   )}
                 </div>
               </div>
             ) : (
-              <div className="space-y-6">
+              <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-gray-700 font-medium mb-2">订单号</label>
@@ -383,17 +380,6 @@ const Sales: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="block text-gray-700 font-medium mb-2">订单金额</label>
-                    <input
-                      type="text"
-                      value={formatCurrency(formData.totalAmount || 0)}
-                      disabled
-                      className="input-field bg-gray-100"
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
                     <label className="block text-gray-700 font-medium mb-2">客户名称</label>
                     <input
                       type="text"
@@ -402,74 +388,87 @@ const Sales: React.FC = () => {
                       className="input-field"
                     />
                   </div>
-                  <div>
-                    <label className="block text-gray-700 font-medium mb-2">联系电话</label>
-                    <input
-                      type="text"
-                      value={formData.customerPhone || ''}
-                      onChange={(e) => setFormData({ ...formData, customerPhone: e.target.value })}
-                      className="input-field"
-                    />
-                  </div>
                 </div>
                 <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <label className="block text-gray-700 font-medium">订单商品</label>
+                  <label className="block text-gray-700 font-medium mb-2">联系电话</label>
+                  <input
+                    type="text"
+                    value={formData.customerPhone || ''}
+                    onChange={(e) => setFormData({ ...formData, customerPhone: e.target.value })}
+                    className="input-field"
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="block text-gray-700 font-medium">订单明细</label>
                     <button
-                      onClick={handleAddOrderItem}
-                      className="flex items-center px-3 py-1 bg-primary-600 text-white text-sm rounded-lg hover:bg-primary-700 transition"
+                      onClick={addOrderItem}
+                      className="flex items-center px-3 py-1 text-sm bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition"
                     >
                       <Plus className="w-4 h-4 mr-1" />
                       添加商品
                     </button>
                   </div>
-                  {formData.items && formData.items.length > 0 ? (
-                    <div className="space-y-3">
-                      {formData.items.map((item, index) => (
-                        <div key={item.id} className="flex gap-3 p-3 bg-gray-50 rounded-lg">
-                          <select
-                            value={item.productId}
-                            onChange={(e) => handleProductSelect(index, e.target.value)}
-                            className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                          >
-                            <option value="">选择商品</option>
-                            {mockInventory.map((product) => (
-                              <option key={product.id} value={product.id}>
-                                {product.name} ({product.code}) - {formatCurrency(product.price)}/{product.unit}
-                              </option>
-                            ))}
-                          </select>
-                          <input
-                            type="number"
-                            min="1"
-                            value={item.quantity}
-                            onChange={(e) => handleUpdateOrderItem(index, 'quantity', Number(e.target.value))}
-                            className="w-20 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                          />
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={item.unitPrice}
-                            onChange={(e) => handleUpdateOrderItem(index, 'unitPrice', Number(e.target.value))}
-                            className="w-24 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                          />
-                          <span className="w-24 flex items-center justify-center font-medium">{formatCurrency(item.amount)}</span>
-                          <button
-                            onClick={() => handleRemoveOrderItem(index)}
-                            className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="text-center py-8 text-gray-500 bg-gray-50 rounded-lg">
-                      <ShoppingCart className="w-12 h-12 mx-auto mb-2 text-gray-300" />
-                      <p>点击"添加商品"按钮添加订单商品</p>
-                    </div>
-                  )}
+                  <div className="bg-gray-50 rounded-lg p-4">
+                    {formData.items && formData.items.length > 0 ? (
+                      <table className="w-full">
+                        <thead>
+                          <tr className="text-left text-gray-500 text-sm">
+                            <th>物品</th>
+                            <th>数量</th>
+                            <th>单价</th>
+                            <th>小计</th>
+                            <th></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(formData.items || []).map((item, index) => (
+                            <tr key={item.id} className="border-t">
+                              <td>
+                                <select
+                                  value={item.productId}
+                                  onChange={(e) => updateOrderItem(index, 'productId', e.target.value)}
+                                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                                >
+                                  <option value="">请选择物品</option>
+                                  {mockInventory.map((inv) => (
+                                    <option key={inv.id} value={inv.id}>
+                                      {inv.name} ({inv.code})
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  value={item.quantity}
+                                  onChange={(e) => updateOrderItem(index, 'quantity', Number(e.target.value))}
+                                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                                />
+                              </td>
+                              <td>{formatCurrency(item.unitPrice)}</td>
+                              <td>{formatCurrency(item.amount)}</td>
+                              <td>
+                                <button
+                                  onClick={() => removeOrderItem(index)}
+                                  className="p-1 text-red-600 hover:bg-red-50 rounded transition"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    ) : (
+                      <p className="text-gray-500 text-center py-4">暂无商品</p>
+                    )}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <span className="text-gray-500">订单总额：</span>
+                  <span className="text-xl font-bold text-primary-600">{formatCurrency(calculateTotal(formData.items || []))}</span>
                 </div>
               </div>
             )}

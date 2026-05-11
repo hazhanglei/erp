@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { mockInventory } from '../data/mockData';
 import { formatDate, formatCurrency, generateId } from '../utils/helpers';
-import { InventoryItem } from '../types';
+import type { InventoryItem } from '../types';
 import {
   Plus,
   Search,
@@ -88,11 +88,22 @@ const Inventory: React.FC = () => {
     if (!formData.name || !formData.code) return;
 
     if (isEditMode) {
-      setItems(items.map((item) => (item.id === formData.id ? { ...item, ...formData, updatedAt: new Date().toISOString() } as InventoryItem : item)));
+      const itemId = formData.id;
+      const { id, ...rest } = formData;
+      setItems(items.map((item) => (item.id === itemId ? { ...item, ...rest, id: itemId, updatedAt: new Date().toISOString() } as InventoryItem : item)));
     } else {
       const newItem: InventoryItem = {
         id: generateId(),
-        ...(formData as InventoryItem),
+        code: formData.code || '',
+        name: formData.name || '',
+        category: formData.category || '',
+        unit: formData.unit || '',
+        quantity: formData.quantity || 0,
+        minQuantity: formData.minQuantity || 0,
+        maxQuantity: formData.maxQuantity || 0,
+        price: formData.price || 0,
+        location: formData.location || '',
+        supplier: formData.supplier || '',
         status: 'in_stock',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),

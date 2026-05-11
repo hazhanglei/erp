@@ -6,7 +6,7 @@ import Login from './components/Login';
 import Dashboard from './pages/Dashboard';
 import Inventory from './pages/Inventory';
 import Sales from './pages/Sales';
-import BOM from './pages/BOM';
+import BOMManagement from './pages/BOM';
 import Production from './pages/Production';
 import Users from './pages/Users';
 import Backup from './pages/Backup';
@@ -68,7 +68,7 @@ const AppContent: React.FC = () => {
           element={
             <ProtectedRoute>
               <Layout>
-                <BOM />
+                <BOMManagement />
               </Layout>
             </ProtectedRoute>
           }

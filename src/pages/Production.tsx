@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { mockProductionOrders, mockBOMs } from '../data/mockData';
 import { formatDate, generateId, generateOrderNo } from '../utils/helpers';
-import { ProductionOrder } from '../types';
+import type { ProductionOrder } from '../types';
 import {
   Plus,
   Search,
@@ -54,13 +54,16 @@ const Production: React.FC = () => {
 
   const openAddModal = () => {
     setIsEditMode(false);
+    const today = new Date();
+    const endDate = new Date(today);
+    endDate.setDate(endDate.getDate() + 7);
     setFormData({
       orderNo: generateOrderNo('PO'),
       bomId: '',
       productName: '',
       quantity: 1,
-      startDate: new Date().toISOString().split('T')[0],
-      endDate: '',
+      startDate: today.toISOString().split('T')[0],
+      endDate: endDate.toISOString().split('T')[0],
     });
     setIsModalOpen(true);
   };
@@ -82,23 +85,30 @@ const Production: React.FC = () => {
     setFormData({});
   };
 
-  const handleBOMSelect = (bomId: string) => {
+  const handleBOMChange = (bomId: string) => {
     const bom = mockBOMs.find((b) => b.id === bomId);
     if (bom) {
-      setFormData({ ...formData, bomId: bom.id, productName: bom.productName });
+      setFormData({ ...formData, bomId, productName: bom.productName });
     }
   };
 
   const handleSave = () => {
-    if (!formData.orderNo || !formData.bomId || !formData.productName || !formData.quantity) return;
+    if (!formData.orderNo || !formData.bomId || !formData.productName) return;
 
     if (isEditMode) {
-      setOrders(orders.map((order) => (order.id === formData.id ? { ...order, ...formData, updatedAt: new Date().toISOString() } as ProductionOrder : order)));
+      const orderId = formData.id;
+      const { id, ...rest } = formData;
+      setOrders(orders.map((order) => (order.id === orderId ? { ...order, ...rest, id: orderId, updatedAt: new Date().toISOString() } as ProductionOrder : order)));
     } else {
       const newOrder: ProductionOrder = {
         id: generateId(),
-        ...(formData as ProductionOrder),
+        orderNo: formData.orderNo || '',
+        bomId: formData.bomId || '',
+        productName: formData.productName || '',
+        quantity: formData.quantity || 1,
         status: 'pending',
+        startDate: formData.startDate || new Date().toISOString().split('T')[0],
+        endDate: formData.endDate || new Date().toISOString().split('T')[0],
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -107,17 +117,15 @@ const Production: React.FC = () => {
     closeModal();
   };
 
-  const handleUpdateStatus = (orderId: string, newStatus: string) => {
-    setOrders(orders.map((order) => (order.id === orderId ? { ...order, status: newStatus as ProductionOrder['status'], updatedAt: new Date().toISOString() } : order)));
-  };
-
   const handleDelete = (id: string) => {
     if (confirm('确定要删除这个生产订单吗？')) {
       setOrders(orders.filter((order) => order.id !== id));
     }
   };
 
-  const activeBOMs = mockBOMs.filter((bom) => bom.status === 'active');
+  const handleStatusChange = (id: string, status: string) => {
+    setOrders(orders.map((order) => (order.id === id ? { ...order, status, updatedAt: new Date().toISOString() } as ProductionOrder : order)));
+  };
 
   return (
     <div>
@@ -168,9 +176,9 @@ const Production: React.FC = () => {
               <th>订单号</th>
               <th>产品名称</th>
               <th>生产数量</th>
-              <th>开始日期</th>
-              <th>结束日期</th>
+              <th>计划日期</th>
               <th>状态</th>
+              <th>创建时间</th>
               <th>操作</th>
             </tr>
           </thead>
@@ -181,15 +189,15 @@ const Production: React.FC = () => {
                 <tr key={order.id}>
                   <td className="font-medium text-primary-600">{order.orderNo}</td>
                   <td>{order.productName}</td>
-                  <td>{order.quantity} 件</td>
-                  <td>{order.startDate}</td>
-                  <td>{order.endDate}</td>
+                  <td>{order.quantity}</td>
+                  <td>{order.startDate} ~ {order.endDate}</td>
                   <td>
                     <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${badge.bg} ${badge.text}`}>
                       {badge.icon}
                       {getStatusText(order.status)}
                     </span>
                   </td>
+                  <td>{formatDate(order.createdAt)}</td>
                   <td>
                     <div className="flex items-center gap-2">
                       <button
@@ -251,19 +259,15 @@ const Production: React.FC = () => {
                 </div>
                 <div className="flex justify-between py-2 border-b">
                   <span className="text-gray-500">产品名称</span>
-                  <span>{selectedOrder.productName}</span>
+                  <span className="font-medium">{selectedOrder.productName}</span>
                 </div>
                 <div className="flex justify-between py-2 border-b">
                   <span className="text-gray-500">生产数量</span>
-                  <span>{selectedOrder.quantity} 件</span>
+                  <span>{selectedOrder.quantity}</span>
                 </div>
                 <div className="flex justify-between py-2 border-b">
-                  <span className="text-gray-500">开始日期</span>
-                  <span>{selectedOrder.startDate}</span>
-                </div>
-                <div className="flex justify-between py-2 border-b">
-                  <span className="text-gray-500">结束日期</span>
-                  <span>{selectedOrder.endDate}</span>
+                  <span className="text-gray-500">计划日期</span>
+                  <span>{selectedOrder.startDate} ~ {selectedOrder.endDate}</span>
                 </div>
                 <div className="flex justify-between py-2 border-b">
                   <span className="text-gray-500">状态</span>
@@ -276,21 +280,29 @@ const Production: React.FC = () => {
                   <span className="text-gray-500">创建时间</span>
                   <span>{formatDate(selectedOrder.createdAt)}</span>
                 </div>
-                <div className="flex gap-2 mt-4">
+                <div className="flex gap-2">
                   {selectedOrder.status === 'pending' && (
                     <button
-                      onClick={() => { handleUpdateStatus(selectedOrder.id, 'in_progress'); closeModal(); }}
-                      className="flex-1 btn-primary"
+                      onClick={() => handleStatusChange(selectedOrder.id, 'in_progress')}
+                      className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
                     >
                       开始生产
                     </button>
                   )}
                   {selectedOrder.status === 'in_progress' && (
                     <button
-                      onClick={() => { handleUpdateStatus(selectedOrder.id, 'completed'); closeModal(); }}
-                      className="flex-1 btn-success"
+                      onClick={() => handleStatusChange(selectedOrder.id, 'completed')}
+                      className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition"
                     >
                       完成生产
+                    </button>
+                  )}
+                  {selectedOrder.status !== 'completed' && selectedOrder.status !== 'cancelled' && (
+                    <button
+                      onClick={() => handleStatusChange(selectedOrder.id, 'cancelled')}
+                      className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition"
+                    >
+                      取消订单
                     </button>
                   )}
                 </div>
@@ -307,16 +319,16 @@ const Production: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-gray-700 font-medium mb-2">选择 BOM</label>
+                  <label className="block text-gray-700 font-medium mb-2">选择BOM</label>
                   <select
                     value={formData.bomId || ''}
-                    onChange={(e) => handleBOMSelect(e.target.value)}
+                    onChange={(e) => handleBOMChange(e.target.value)}
                     className="input-field"
                   >
-                    <option value="">请选择 BOM</option>
-                    {activeBOMs.map((bom) => (
+                    <option value="">请选择BOM</option>
+                    {mockBOMs.filter((b) => b.status === 'active').map((bom) => (
                       <option key={bom.id} value={bom.id}>
-                        {bom.productName} ({bom.code}) - 成本: {bom.totalCost}
+                        {bom.code} - {bom.productName}
                       </option>
                     ))}
                   </select>
@@ -326,11 +338,11 @@ const Production: React.FC = () => {
                   <input
                     type="text"
                     value={formData.productName || ''}
-                    disabled
+                    readOnly
                     className="input-field bg-gray-100"
                   />
                 </div>
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-gray-700 font-medium mb-2">生产数量</label>
                     <input
@@ -342,7 +354,7 @@ const Production: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="block text-gray-700 font-medium mb-2">开始日期</label>
+                    <label className="block text-gray-700 font-medium mb-2">计划开始日期</label>
                     <input
                       type="date"
                       value={formData.startDate || ''}
@@ -350,15 +362,15 @@ const Production: React.FC = () => {
                       className="input-field"
                     />
                   </div>
-                  <div>
-                    <label className="block text-gray-700 font-medium mb-2">结束日期</label>
-                    <input
-                      type="date"
-                      value={formData.endDate || ''}
-                      onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
-                      className="input-field"
-                    />
-                  </div>
+                </div>
+                <div>
+                  <label className="block text-gray-700 font-medium mb-2">计划结束日期</label>
+                  <input
+                    type="date"
+                    value={formData.endDate || ''}
+                    onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
+                    className="input-field"
+                  />
                 </div>
               </div>
             )}

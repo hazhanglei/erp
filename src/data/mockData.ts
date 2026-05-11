@@ -1,4 +1,4 @@
-import { User, InventoryItem, SalesOrder, BOM, ProductionOrder, BackupRecord, RolePermission } from '../types';
+import type { User, InventoryItem, SalesOrder, BOM, ProductionOrder, BackupRecord, RolePermission } from '../types';
 
 export const mockUsers: User[] = [
   {

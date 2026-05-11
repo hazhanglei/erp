@@ -36,11 +36,6 @@ const Sidebar: React.FC = () => {
     navigate('/login');
   };
 
-  const renderIcon = (iconName: string) => {
-    const Icon = iconMap[iconName];
-    return Icon ? <Icon className="w-5 h-5" /> : null;
-  };
-
   const filteredItems = sidebarItems.filter((item) =>
     item.permissions.some((p) => hasPermission(p))
   );
